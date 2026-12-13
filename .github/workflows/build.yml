@@ -1,4 +1,4 @@
-name: Build Ubuntu Touch r8q (boot.img + rootfs)
+name: Build Ubuntu Touch r8q (boot.img + rootfs + TWRP installer)
 
 on:
   workflow_dispatch:
@@ -28,12 +28,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             android-sdk-libsparse-utils bc bison build-essential ca-certificates \
             clang-14 cpio curl e2fsprogs fakeroot flex git kmod libelf-dev \
-            libssl-dev lld-14 llvm-14 openssl python3 xz-utils zstd
+            libssl-dev lld-14 llvm-14 openssl pigz python3 xz-utils zip zstd
 
-      - name: Build boot.img, device tarball, and Ubuntu Touch 24.04 rootfs
+      - name: Build boot.img, rootfs, and TWRP installer zip
         run: ./build.sh --zstd
 
-      - name: Upload r8q boot.img and rootfs artifacts
+      - name: Upload r8q boot.img, rootfs, and TWRP installer artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ubports-r8q-${{ github.sha }}
@@ -44,3 +44,4 @@ jobs:
             out/device_r8q.tar.xz
             out/device_r8q.tar.build
             out/ubuntu.img.zst
+            out/ubports-r8q-installer.zip

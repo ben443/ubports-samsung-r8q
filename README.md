@@ -28,11 +28,11 @@ sudo apt-get update
 sudo apt-get install -y --no-install-recommends \
   android-sdk-libsparse-utils bc bison build-essential ca-certificates \
   clang-14 cpio curl e2fsprogs fakeroot flex git kmod libelf-dev libssl-dev \
-  lld-14 llvm-14 openssl python3 xz-utils zstd
+  lld-14 llvm-14 openssl pigz python3 xz-utils zip zstd
 ```
 
-Run a full build (`boot.img`, device adaptation tarball, and `ubuntu.img`
-rootfs):
+Run a full build (`boot.img`, device adaptation tarball, `ubuntu.img` rootfs,
+and the TWRP-flashable `ubports-r8q-installer.zip`):
 
 ```sh
 ./build.sh
@@ -40,6 +40,13 @@ rootfs):
 
 ### Build Outputs
 
+- `out/ubports-r8q-installer.zip` — TWRP-flashable installer archive containing
+  `META-INF/com/google/android/update-binary`, `setup.sh`, `boot.img`, and
+  `data/rootfs.img.gz` (stored without ZIP64). Flashing it in TWRP extracts
+  `/data/rootfs.img`, flashes `boot.img` to `boot`, runs `e2fsck -fy` and
+  resizes `/data/rootfs.img` to `8G` (or full `/data` space if `.full_resize`
+  is present), and creates the `/data/android-rootfs.img` symlink expected by
+  the Halium `dynparts` initramfs.
 - `out/boot.img` — 64 MiB Android boot image (header v2, board `SRPUB26A007`,
   `4096`-byte pages, `second_offset=0x00f00000`, `dtb_offset=0x01f00000`,
   `r8q.dtb`, Halium `dynparts` arm64 ramdisk, Linux `4.19.325` kernel, unsigned
@@ -58,6 +65,8 @@ rootfs):
 ```sh
 ./build.sh --boot-only           # Build only kernel, out/boot.img, and device tarball
 ./build.sh --rootfs-only         # Rebuild out/ubuntu.img from existing device tarball
+./build.sh --installer-zip-only  # Package out/ubports-r8q-installer.zip from existing boot.img + ubuntu.img
+./build.sh --no-installer-zip    # Skip building out/ubports-r8q-installer.zip
 ./build.sh --zstd                # Also emit compressed out/ubuntu.img.zst
 ./build.sh --sparse              # Also emit Android sparse out/system.img
 ./build.sh -b .build -o out      # Custom cache and output directories
@@ -71,18 +80,37 @@ branch). `scripts/build-port.sh` compiles the pinned kernel
 `8f87aa3709273c6b14e8c44e20b486ae84efff1f`, defconfig
 `vendor/samsung-rq8-halium_defconfig`) with Clang/LLVM 14, downloads the Halium
 `dynparts` ramdisk, AVB/mkbootimg tools, Ubuntu Touch `24.04-2.x` arm64 rootfs,
-and `halium-11.0` GSI, and assembles `out/ubuntu.img` unprivileged via
-`fakeroot` and `mke2fs -d`.
+and `halium-11.0` GSI, assembles `out/ubuntu.img` unprivileged via `fakeroot`
+and `mke2fs -d`, and packages `out/ubports-r8q-installer.zip` via
+`scripts/build-installer-zip.sh`.
 
-## Installing on Hardware (Userdata `/data/ubuntu.img` Layout)
+## Installing on Hardware (TWRP Flashable Zip or Manual Userdata Layout)
 
 The kernel command line omits `systempart=` so the Halium `dynparts` initramfs
 maps `super` subpartitions (`vendor`, `product`, `odm`) while mounting
-`/data/ubuntu.img` from `userdata`, avoiding destructive changes to Samsung's
-`super` partition during bring-up:
+`/data/rootfs.img` (or `/data/ubuntu.img`) from `userdata`, avoiding
+destructive changes to Samsung's `super` partition during bring-up.
+
+### Option 1: Flash `out/ubports-r8q-installer.zip` in TWRP (Recommended)
 
 1. Boot into TWRP on the `r8q` and make sure `/data` is decrypted and mounted
    (format `/data` if needed to remove FBE encryption).
+2. Copy `out/ubports-r8q-installer.zip` to the device (or sideload via ADB):
+
+   ```sh
+   adb push out/ubports-r8q-installer.zip /tmp/ubports-r8q-installer.zip
+   ```
+
+3. In TWRP, tap **Install**, select `ubports-r8q-installer.zip`, and swipe to
+   flash. The installer extracts `/data/rootfs.img`, flashes `boot.img` to
+   `boot`, runs `e2fsck -fy` and expands `/data/rootfs.img` to 8 GiB, and
+   creates `/data/android-rootfs.img -> /halium-system/var/lib/lxc/android/android-rootfs.img`.
+4. Reboot. Devel builds set `ADBD_SECURE=0` in `/etc/default/adbd` to simplify
+   USB ADB debugging during bring-up.
+
+### Option 2: Manual `adb push` + `boot.img` Flash
+
+1. Boot into TWRP on the `r8q` with `/data` decrypted and mounted.
 2. Push the rootfs image to `/data/ubuntu.img`:
 
    ```sh
@@ -96,8 +124,7 @@ maps `super` subpartitions (`vendor`, `product`, `odm`) while mounting
    heimdall flash --BOOT out/boot.img
    ```
 
-4. Reboot. Devel builds set `ADBD_SECURE=0` in `/etc/default/adbd` to simplify
-   USB ADB debugging during bring-up.
+4. Reboot.
 
 ## Device Overlays (Ubuntu Touch 24.04 Systemd)
 

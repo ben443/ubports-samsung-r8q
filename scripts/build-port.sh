@@ -8,18 +8,22 @@ cache=.build
 output=out
 build_boot=true
 build_rootfs=true
+build_installer_zip=true
 emit_sparse=false
 emit_zstd=false
 
 usage() {
     cat >&2 <<'EOF'
 Usage: ./build.sh [options]
-  -b <dir>       Cache / working directory (default: .build)
-  -o <dir>       Output directory (default: out)
-  --boot-only    Build only kernel, out/boot.img, and device tarball
-  --rootfs-only  Build only out/ubuntu.img from existing device tarball
-  --sparse       Also write Android sparse out/system.img via img2simg
-  --zstd         Also write compressed out/ubuntu.img.zst via zstd
+  -b <dir>              Cache / working directory (default: .build)
+  -o <dir>              Output directory (default: out)
+  --boot-only           Build only kernel, out/boot.img, and device tarball
+  --rootfs-only         Build only out/ubuntu.img from existing device tarball
+  --installer-zip-only  Build only out/ubports-r8q-installer.zip from existing boot.img + ubuntu.img
+  --installer-zip       Include TWRP flashable out/ubports-r8q-installer.zip (default on full build)
+  --no-installer-zip    Skip building out/ubports-r8q-installer.zip
+  --sparse              Also write Android sparse out/system.img via img2simg
+  --zstd                Also write compressed out/ubuntu.img.zst via zstd
 EOF
 }
 
@@ -36,11 +40,27 @@ while [ "$#" -gt 0 ]; do
         --boot-only)
             build_boot=true
             build_rootfs=false
+            build_installer_zip=false
             shift
             ;;
         --rootfs-only)
             build_boot=false
             build_rootfs=true
+            build_installer_zip=false
+            shift
+            ;;
+        --installer-zip-only)
+            build_boot=false
+            build_rootfs=false
+            build_installer_zip=true
+            shift
+            ;;
+        --installer-zip)
+            build_installer_zip=true
+            shift
+            ;;
+        --no-installer-zip)
+            build_installer_zip=false
             shift
             ;;
         --sparse)
@@ -388,4 +408,11 @@ FAKEROOT_EOF
     fi
 
     printf 'Built Ubuntu Touch rootfs image at %s\n' "$rootfs_img"
+fi
+
+if $build_installer_zip; then
+    bash ./scripts/build-installer-zip.sh \
+        "$output/boot.img" \
+        "$output/ubuntu.img" \
+        "$output/ubports-${deviceinfo_codename}-installer.zip"
 fi

@@ -21,12 +21,13 @@ devel-flashable:
     - apt-get update
     - >-
       apt-get install -y --no-install-recommends
-      ca-certificates curl e2fsprogs fakeroot git xz-utils zstd
-    - ./build.sh --rootfs-only --zstd
+      ca-certificates curl e2fsprogs fakeroot git pigz xz-utils zip zstd
+    - ./build.sh --rootfs-only --installer-zip --zstd
   artifacts:
     paths:
       - out/boot.img
       - out/ubuntu.img.zst
+      - out/ubports-r8q-installer.zip
 
 flashable:
   stage: deploy
