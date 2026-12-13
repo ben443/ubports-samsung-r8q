@@ -1,0 +1,12 @@
+[Unit]
+Description=Enable Samsung Galaxy S20 FE touchscreen
+After=lxc-android-config.service lightdm.service
+Wants=lxc-android-config.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -eu -c 'sleep 5 && echo 1 > /sys/class/sec/tsp/input/enabled'
+
+[Install]
+WantedBy=graphical.target

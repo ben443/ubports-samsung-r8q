@@ -1,43 +1,48 @@
-image: ubuntu:20.04
+image: ubuntu:22.04
 
 build:
-  image: ubuntu:22.04
   stage: build
   script:
-    - apt update
-    - apt install bc bison build-essential ca-certificates clang-14 cpio curl flex git kmod libelf-dev libssl-dev lld-14 llvm-14 openssl python3 xz-utils -y --no-install-recommends
-    - ./build.sh
+    - apt-get update
+    - >-
+      apt-get install -y --no-install-recommends
+      bc bison build-essential ca-certificates clang-14 cpio curl flex git kmod
+      libelf-dev libssl-dev lld-14 llvm-14 openssl python3 xz-utils
+    - ./build.sh --boot-only
   artifacts:
     paths:
-      - out/*
+      - out/boot.img
+      - out/device_r8q*.tar.*
+
+devel-flashable:
+  stage: deploy
+  needs: [ "build" ]
+  script:
+    - apt-get update
+    - >-
+      apt-get install -y --no-install-recommends
+      ca-certificates curl e2fsprogs fakeroot git xz-utils zstd
+    - ./build.sh --rootfs-only --zstd
+  artifacts:
+    paths:
+      - out/boot.img
+      - out/ubuntu.img.zst
 
 flashable:
   stage: deploy
   script:
-    - apt update
-    - apt install -y git img2simg jq sudo wget xz-utils
+    - apt-get update
+    - apt-get install -y --no-install-recommends ca-certificates e2fsprogs fakeroot git img2simg jq sudo wget xz-utils zstd
     - ./build.sh --fetch-tools-only
-    - DEVICE="$(source deviceinfo && echo $deviceinfo_codename)"
-    - ./build/fetch-and-prepare-latest-ota.sh "16.04/arm64/android9/devel" "$DEVICE" ota
+    - DEVICE="$(source deviceinfo && echo "$deviceinfo_codename")"
+    - ./build/fetch-and-prepare-latest-ota.sh "24.04-2.x/arm64/android9plus/daily" "$DEVICE" ota
     - mkdir -p out
     - ./build/system-image-from-ota.sh ota/ubuntu_command out
+    - mv out/rootfs.img out/ubuntu.img
+    - zstd -T0 -19 out/ubuntu.img
+    - rm -f out/ubuntu.img
   artifacts:
     paths:
       - out/boot.img
-      - out/system.img
+      - out/ubuntu.img.zst
   when: manual
-
-devel-flashable:
-  stage: deploy
-  script:
-    - apt update
-    - apt install -y git img2simg jq sudo wget xz-utils
-    - ./build.sh --fetch-tools-only
-    - DEVICE="$(source deviceinfo && echo $deviceinfo_codename)"
-    - ./build/prepare-fake-ota.sh out/device_$DEVICE.tar.xz ota
-    - mkdir -p out
-    - ./build/system-image-from-ota.sh ota/ubuntu_command out
-  artifacts:
-    paths:
-      - out/boot.img
-      - out/system.img
