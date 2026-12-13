@@ -3,9 +3,12 @@ set -euo pipefail
 
 cd -- "$(dirname -- "$(realpath -- "$0")")"
 
+ADAPTATION_TOOLS_REPO="${ADAPTATION_TOOLS_REPO:-https://gitlab.com/ubports/porting/community-ports/halium-generic-adaptation-build-tools.git}"
+ADAPTATION_TOOLS_BRANCH="${ADAPTATION_TOOLS_BRANCH:-main}"
+
 if [ ! -d build ]; then
-    git clone --depth 1 --branch halium-11 \
-        https://github.com/ben443/halium-generic-adaptation-build-tools.git build
+    git clone --depth 1 --branch "$ADAPTATION_TOOLS_BRANCH" \
+        "$ADAPTATION_TOOLS_REPO" build
 fi
 
 if [ ! -x build/build.sh ]; then

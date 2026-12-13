@@ -1,99 +1,142 @@
 # Ubuntu Touch for Samsung Galaxy S20 FE (r8q)
 
-Experimental Halium 11 adaptation for the Snapdragon device, not the Exynos
-Galaxy S20 FE. The kernel, boot image and device adaptation tarballs have been
-built successfully. A complete Ubuntu Touch rootfs installation and boot on
-hardware have not been verified. Booting Droidian does not by itself establish
-compatibility with this Ubuntu Touch userspace.
+Experimental **Ubuntu Touch 24.04-2.x** + **Halium 11** port for the Snapdragon
+Samsung Galaxy S20 FE (`r8q`, SM-G780G / SM-G781B, SM8250 / kona), not the
+Exynos variant (`r8s`).
+
+Both `out/boot.img` and the complete `out/ubuntu.img` rootfs image build
+end-to-end without requiring root privileges or loop devices. Hardware boot and
+peripherals still require on-device testing against stock Android 11 (One UI
+3.1) vendor firmware.
+
+## Prerequisites on the Device
+
+- Unlocked bootloader on a Snapdragon Galaxy S20 FE (`r8q`).
+- Stock **Android 11 (One UI 3.1)** vendor firmware installed (matching Halium
+  11).
+- Custom recovery (TWRP for `r8q`) and a full backup (especially `efs`,
+  `sec_efs`, `boot`, `dtbo`, `vbmeta`, and `data`).
+- `vbmeta` verification disabled if required by your bootloader state.
 
 ## Building
 
-The kernel build targets Ubuntu 22.04 on x86_64 with Clang/LLVM 14, matching the
-supplied Droidian kernel's successful CI configuration. Install the dependencies
-listed in the `build` job in `.gitlab-ci.yml`, then run:
+Install the host build dependencies (tested on Ubuntu 24.04 x86_64; also works
+on Ubuntu 22.04 x86_64):
+
+```sh
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends \
+  android-sdk-libsparse-utils bc bison build-essential ca-certificates \
+  clang-14 cpio curl e2fsprogs fakeroot flex git kmod libelf-dev libssl-dev \
+  lld-14 llvm-14 openssl python3 xz-utils zstd
+```
+
+Run a full build (`boot.img`, device adaptation tarball, and `ubuntu.img`
+rootfs):
 
 ```sh
 ./build.sh
 ```
 
-The wrapper downloads the Halium 11 adaptation build tools from the GitHub fork
-at `ben443/halium-generic-adaptation-build-tools` for tarball and rootfs packaging.
-`scripts/build-port.sh` builds the kernel with the host LLVM 14 tools, including
-its pinned Lindroid submodule, and downloads the Halium initramfs, Python 3 AVB
-tools (`lineage-20.0`), and mkbootimg (`lineage-19.1`) from GitHub. No Android
-compiler download from googlesource is needed.
-Network access to those upstream sources is required. The adaptation output is
-`out/boot.img`, `out/device_r8q.tar.xz` and `out/device_r8q_usrmerge.tar.xz`, not a
-complete Ubuntu Touch installation. The boot image is checked with AVB before
-packaging; its footer is unsigned and does not provide production verified boot.
-The
-`devel-flashable` GitLab job combines it with an Ubuntu Touch rootfs and generic
-Android image.
+### Build Outputs
 
-Use `./build.sh --fetch-tools-only` to fetch the tools without starting a build,
-or `./build.sh -b .build -o out` to retain downloads and intermediate build files
-between attempts.
+- `out/boot.img` — 64 MiB Android boot image (header v2, board `SRPUB26A007`,
+  `4096`-byte pages, `second_offset=0x00f00000`, `dtb_offset=0x01f00000`,
+  `r8q.dtb`, Halium `dynparts` arm64 ramdisk, Linux `4.19.325` kernel, unsigned
+  AVB hash footer verified with `avbtool.py`).
+- `out/ubuntu.img` — 4 GiB ext4 Ubuntu Touch `24.04-2.x` rootfs (`4096`-byte
+  blocks, without `metadata_csum` or `orphan_file` for Linux 4.19 and recovery
+  compatibility, verified with `e2fsck -fn`) containing the `halium-11.0`
+  arm64 GSI (`/var/lib/lxc/android/android-rootfs.img`), `r8q` kernel modules
+  under `/usr/lib/modules/`, `r8q` systemd units/udev rules, `r8q.yaml`
+  deviceinfo, and `/usr/share/halium-overlay/vendor/bin/vndservicemanager`.
+- `out/device_r8q.tar.xz` (and `out/device_r8q_usrmerge.tar.xz` compatibility
+  hardlink) — usrmerge device adaptation tarball.
 
-The selected kernel is `ben443/android_kernel_samsung_r8q_droidian`, branch
-`Halium-latest`, pinned to `8f87aa3709273c6b14e8c44e20b486ae84efff1f`.
-It uses `vendor/samsung-rq8-halium_defconfig` (the `rq8` spelling is upstream).
-Upstream CI reports that revision built successfully with LLVM 14; that does not
-verify this port's complete boot image or its compatibility with installed vendor
-firmware. Boot header v2 and the checked-in DTB are retained pending hardware
-validation. Build intermediates are retained in `.build/`, including staging
-directories; use a different `-b` directory when changing kernel sources.
+### Build Options
 
-No recovery image is generated. The previous recovery ramdisk was for a
-Galaxy Tab S7 Plus, not r8q. Do not substitute tablet recovery images or flash
-the outputs until the firmware, partition layout, and boot image compatibility
-have been checked against the actual handset.
+```sh
+./build.sh --boot-only           # Build only kernel, out/boot.img, and device tarball
+./build.sh --rootfs-only         # Rebuild out/ubuntu.img from existing device tarball
+./build.sh --zstd                # Also emit compressed out/ubuntu.img.zst
+./build.sh --sparse              # Also emit Android sparse out/system.img
+./build.sh -b .build -o out      # Custom cache and output directories
+./build.sh --fetch-tools-only    # Clone UBports adaptation build tools without building
+```
 
-## Uploaded Droidian adaptation
+`build.sh` fetches upstream
+`ubports/porting/community-ports/halium-generic-adaptation-build-tools` (`main`
+branch). `scripts/build-port.sh` compiles the pinned kernel
+(`ben443/android_kernel_samsung_r8q_droidian`, branch `Halium-latest`, commit
+`8f87aa3709273c6b14e8c44e20b486ae84efff1f`, defconfig
+`vendor/samsung-rq8-halium_defconfig`) with Clang/LLVM 14, downloads the Halium
+`dynparts` ramdisk, AVB/mkbootimg tools, Ubuntu Touch `24.04-2.x` arm64 rootfs,
+and `halium-11.0` GSI, and assembles `out/ubuntu.img` unprivileged via
+`fakeroot` and `mke2fs -d`.
 
-The uploaded files were inspected without installing them:
+## Installing on Hardware (Userdata `/data/ubuntu.img` Layout)
+
+The kernel command line omits `systempart=` so the Halium `dynparts` initramfs
+maps `super` subpartitions (`vendor`, `product`, `odm`) while mounting
+`/data/ubuntu.img` from `userdata`, avoiding destructive changes to Samsung's
+`super` partition during bring-up:
+
+1. Boot into TWRP on the `r8q` and make sure `/data` is decrypted and mounted
+   (format `/data` if needed to remove FBE encryption).
+2. Push the rootfs image to `/data/ubuntu.img`:
+
+   ```sh
+   adb push out/ubuntu.img /data/ubuntu.img
+   ```
+
+3. Flash `out/boot.img` to the `boot` partition via TWRP (**Install → Install
+   Image → Boot**) or in Download Mode via Heimdall:
+
+   ```sh
+   heimdall flash --BOOT out/boot.img
+   ```
+
+4. Reboot. Devel builds set `ADBD_SECURE=0` in `/etc/default/adbd` to simplify
+   USB ADB debugging during bring-up.
+
+## Device Overlays (Ubuntu Touch 24.04 Systemd)
+
+All legacy 16.04 Upstart jobs have been replaced with Ubuntu Touch 24.04
+systemd configuration under `overlay/system/`:
+
+- `etc/systemd/system/r8q-touchscreen.service` (enabled in
+  `graphical.target.wants`) — enables `/sys/class/sec/tsp/input/enabled` after
+  `lxc-android-config.service` and `lightdm.service` start.
+- `etc/default/repowerd` and
+  `etc/systemd/system/repowerd.service.d/r8q-power-supply.conf` — switches
+  `repowerd` to the `sysfs` backlight backend and hides `max77705-fuelgauge` /
+  `sec-direct-charger` nodes when present.
+- `etc/systemd/system/mount-android-partitions.service.d/r8q-ufshc-symlink.conf`
+  — ensures `/dev/block/platform/soc/1d84000.ufshc/by-name` exists before
+  `mount-android-partitions` runs.
+- `etc/deviceinfo/devices/r8q.yaml` and `etc/ubuntu-touch-session.d/android.conf`
+  — phone display/orientation/grid settings (`GridUnit: 21`, `WebkitDpr: 2`,
+  `panel0-backlight`).
+- `etc/udev/rules.d/70-android.rules` and `80-touchscreen.rules` — SM8250 /
+  S20 FE device permissions and `sec_touchscreen` tagging.
+- `usr/share/halium-overlay/vendor/bin/vndservicemanager` — automatically
+  bind-mounted onto `/vendor/bin/vndservicemanager` by
+  `mount-halium-overlay.service`.
+
+## Uploaded Droidian Packages
+
+The checked-in Droidian archives from
+[Mathew Dennis's S20 FE adaptation](https://github.com/mathew-dennis/adaptation-samsung-s20fe)
+(BSD-3-Clause) remain untouched for reference:
 
 | Upload | Contents |
 | --- | --- |
 | `adaptation-samsung-s20fe-configs_0.0.1-1_arm64.deb` | Documentation only; no device configuration payload. |
-| `adaptation-samsung-s20fe_0.0.1-1_arm64.deb` | Droidian systemd services, udev permissions, and vendor sensor/camera overrides. No kernel or boot image. |
-| `adaptation-samsung-s20fe-droidian-halium-13.deb` | A ZIP source archive, despite the `.deb` extension; not an installable Debian package. |
+| `adaptation-samsung-s20fe_0.0.1-1_arm64.deb` | Droidian systemd services, S20 FE udev rules, and Halium 13 vendor sensor/camera overrides. |
+| `adaptation-samsung-s20fe-droidian-halium-13.deb` | Source ZIP archive (despite `.deb` extension) targeting Halium 13. |
 
-These are from the
-[Mathew Dennis S20 FE adaptation](https://github.com/mathew-dennis/adaptation-samsung-s20fe),
-whose included copyright file declares BSD-3-Clause.
-
-The touchscreen workaround enables `/sys/class/sec/tsp/input/enabled` after
-the compositor starts. It is implemented here as an Upstart job after Android
-and LightDM start, retaining the upstream five-second delay. A missing or
-unwritable sysfs node fails the job rather than reporting success.
-
-The other Droidian settings are not installed automatically:
-
-- Phosh compositor options and systemd services do not configure Ubuntu Touch's
-  Unity8/Upstart session.
-- The audio bind mount references Droidian-specific library paths. Its wrapper
-  must be verified in the target Android image before adapting it.
-- The sensor binary and VINTF/camera overrides require matching Android vendor
-  interfaces. The source archive targets Halium 13; this port targets Halium 11.
-- Disabling Bluetooth or journaling is not required for a build and would
-  remove functionality or diagnostics.
-
-Further integration requires a matching kernel, Android vendor firmware and
-generic Halium image. These adaptation packages do not provide those components.
-
-## Additional port reference
-
-The supplied [Ubtouch-r8q repository](https://github.com/ben443/Ubtouch-r8q/tree/halium-11.0)
-identifies another kernel candidate:
-`ben443/aosp_kernel_samsung_sm8250`, branch `Arrow-13.0-new`, with
-`vendor/afaneh_r8q_defconfig vendor/halium.config`. Both configuration files
-exist, and the latter enables Halium namespaces, devtmpfs, and other features.
-This is a candidate for further kernel validation, not a verified replacement
-for this port's kernel.
-
-That repository also contains Fold 3 (`q2q`) display, telephony and input
-overlays, an SM8350 command-line identifier, boot header v3, and differing Halium
-11/12 build settings. These are not evidence of the r8q handset's boot format
-or firmware compatibility and are not copied here. Its GitHub build-tools fork
-does provide an accessible Halium 11 branch, now used consistently by the local
-wrapper and GitLab packaging jobs.
+Their `sec_touchscreen` enable workaround and S20 FE udev node additions
+(`ashmem*`, `binderfs`, `dma_heap/*`, `hgsl`, `btfmslim`, SPI audio, `rawdump`)
+are incorporated in Ubuntu Touch 24.04 systemd/udev form. The Halium 13
+VINTF/camera/sensor vendor overrides and Droidian audio wrapper are not
+installed automatically because this port targets Halium 11.

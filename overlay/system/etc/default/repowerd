@@ -1,0 +1,2 @@
+# Android lights HAL does not work reliably with repowerd on Samsung SM8250
+REPOWERD_BACKLIGHT_BACKEND=sysfs

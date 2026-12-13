@@ -1,0 +1,46 @@
+name: Build Ubuntu Touch r8q (boot.img + rootfs)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ubports-r8q-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+
+    steps:
+      - name: Check out port repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            android-sdk-libsparse-utils bc bison build-essential ca-certificates \
+            clang-14 cpio curl e2fsprogs fakeroot flex git kmod libelf-dev \
+            libssl-dev lld-14 llvm-14 openssl python3 xz-utils zstd
+
+      - name: Build boot.img, device tarball, and Ubuntu Touch 24.04 rootfs
+        run: ./build.sh --zstd
+
+      - name: Upload r8q boot.img and rootfs artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ubports-r8q-${{ github.sha }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            out/boot.img
+            out/device_r8q.tar.xz
+            out/device_r8q.tar.build
+            out/ubuntu.img.zst

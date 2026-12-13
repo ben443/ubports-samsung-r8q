@@ -1,11 +1,17 @@
 r8q:
+  Name: r8q
   PrettyName: Samsung Galaxy S20 FE
   DeviceType: phone
-  GridUnit: 18
+  GridUnit: 21
+  WebkitDpr: 2
   SupportedOrientations:
     - Portrait
     - Landscape
     - InvertedPortrait
     - InvertedLandscape
   PrimaryOrientation: Portrait
+  PortraitOrientation: Portrait
+  InvertedPortraitOrientation: InvertedPortrait
+  LandscapeOrientation: Landscape
+  InvertedLandscapeOrientation: InvertedLandscape
   BacklightSysfsPath: /sys/class/backlight/panel0-backlight
